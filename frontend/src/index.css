@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Instrument Serif", Georgia, "Times New Roman", serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  color-scheme: dark;
+  --border-hairline: rgba(236, 192, 177, 0.16);
+  --border-strong: rgba(236, 192, 177, 0.30);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  background-color: #080e29;
+  color: #f8e6df;
+  font-family: "Inter", system-ui, -apple-system, sans-serif;
+}
+
+.glass-panel {
+  background: rgba(12, 20, 56, 0.78);
+  border: 1px solid var(--border-hairline);
+  backdrop-filter: blur(6px);
+}
+
+.glass-card {
+  background: rgba(11, 18, 50, 0.86);
+  border: 1px solid var(--border-hairline);
+  backdrop-filter: blur(6px);
+}
+
+.glass-card-hover {
+  transition: border-color 150ms ease, background-color 150ms ease, transform 150ms ease;
+}
+
+.glass-card-hover:hover {
+  border-color: rgba(244, 197, 83, 0.45);
+  background: rgba(17, 27, 72, 0.90);
+}
+
+.hairline {
+  border-color: var(--border-hairline);
+}
+
+.hairline-strong {
+  border-color: var(--border-strong);
+}
+
+.font-display {
+  font-family: "Instrument Serif", Georgia, "Times New Roman", serif;
+}
+
+.halftone-bar {
+  background-image:
+    radial-gradient(rgba(244, 197, 83, 0.28) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(49, 86, 240, 0.35) 0%, rgba(236, 192, 177, 0.20) 100%);
+  background-size: 5px 5px, 100% 100%;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(236, 192, 177, 0.22);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(244, 197, 83, 0.45);
+}
