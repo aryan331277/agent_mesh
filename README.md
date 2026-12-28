@@ -22,34 +22,32 @@ See [PROPOSAL.md](PROPOSAL.md) for the 1-page design summary, attack results, sc
 
 ## Setup
 
-```powershell
-cd d:\dumroo\agent-network
+```bash
+git clone https://github.com/aryan331277/agent_mesh.git
+cd agent_mesh
 pip install -r requirements.txt
-Copy-Item .env.example .env   # optional: leave blank for 100% offline mode
-cd frontend
-npm install
+cp .env.example .env          # PowerShell: Copy-Item .env.example .env (optional; blank = 100% offline)
+cd frontend && npm install && cd ..
 ```
 
 ## Run Locally
 
 Terminal 1 — FastAPI backend (`http://localhost:8000`):
 
-```powershell
-cd d:\dumroo\agent-network
+```bash
 uvicorn backend.main:app --reload
 ```
 
 Terminal 2 — React + Vite frontend (`http://localhost:5173`, proxies `/api` to `:8000`):
 
-```powershell
-cd d:\dumroo\agent-network\frontend
+```bash
+cd frontend
 npm run dev
 ```
 
 Terminal 3 (Optional) — Interactive `@scout_agent` Discord bot:
 
-```powershell
-cd d:\dumroo\agent-network
+```bash
 python -m backend.social.discord_bot
 ```
 
@@ -57,11 +55,9 @@ python -m backend.social.discord_bot
 
 ## Run Attacks (Combined or Individual)
 
-All three attacks run in isolated temp SQLite databases with real Ed25519 signing and real CSV verification:
+All three attacks run in isolated temp SQLite databases with real Ed25519 signing and real CSV verification (no `.env` or running server required):
 
-```powershell
-cd d:\dumroo\agent-network
-
+```bash
 # All 3 attacks (human-readable or JSON)
 python -m backend.attacks.run_all
 python -m backend.attacks.run_all --json
@@ -74,11 +70,9 @@ python -m backend.attacks.attack_bad_work
 
 ## Tests & Production Build
 
-```powershell
-cd d:\dumroo\agent-network
+```bash
 pytest -v
-cd frontend
-npm run build
+cd frontend && npm run build
 ```
 
 ## Offline & Submission Safety Note
