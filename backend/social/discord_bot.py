@@ -20,9 +20,9 @@ from dotenv import load_dotenv
 from sqlmodel import Session
 
 from backend.agents.llm import parse_task_request_from_text
-from backend.core import demo, registry
+from backend.core import audit, demo, registry
 from backend.db import create_db_engine, init_db
-from backend.social import discord_bridge
+from backend.social import discord_bridge, event_bus
 
 load_dotenv()
 
@@ -122,6 +122,22 @@ def main() -> int:
 
         if not parsed.get("supported", True) or action == "unsupported":
             reason = parsed.get("refusal_reason") or "That request is outside agent permissions."
+            if parsed.get("flagged_injections"):
+                with Session(state.engine) as session:
+                    audit.record_audit(
+                        session=session,
+                        actor_id="prompt_guard",
+                        action="PROMPT_INJECTION_FLAGGED",
+                        target_id="discord_bot",
+                        reason=f"Blocked @scout_agent command: {reason}",
+                        metadata={"hits": parsed["flagged_injections"]},
+                    )
+                    event_bus.publish(
+                        session=session,
+                        channel="#security-alerts",
+                        sender_id="prompt_guard",
+                        content=f"PROMPT_INJECTION_FLAGGED from Discord `#general`: {', '.join(parsed['flagged_injections'])}.",
+                    )
             await message.reply(
                 embed=discord.Embed(
                     title="🔴 Task Outside Agent Permissions",
@@ -135,7 +151,19 @@ def main() -> int:
             with Session(state.engine) as session:
                 agents = [a.model_dump(mode="json") for a in registry.list_agents(session)]
             for agent in agents[:10]:
-                await message.channel.send(embed=_embed_from_dict(discord_bridge.build_agent_profile_embed(agent)))
+                avatar_path = discord_bridge.resolve_avatar_file(str(agent.get("id", "")))
+                if avatar_path is not None and not discord_bridge.resolve_avatar_url(str(agent.get("id", ""))):
+                    embed = _embed_from_dict(
+                        discord_bridge.build_agent_profile_embed(
+                            agent, thumbnail_url=f"attachment://{avatar_path.name}"
+                        )
+                    )
+                    await message.channel.send(
+                        embed=embed,
+                        file=discord.File(str(avatar_path), filename=avatar_path.name),
+                    )
+                else:
+                    await message.channel.send(embed=_embed_from_dict(discord_bridge.build_agent_profile_embed(agent)))
             return
 
         if action == "status":

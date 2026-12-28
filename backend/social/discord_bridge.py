@@ -9,13 +9,28 @@ external network calls.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
+from pathlib import Path
 from typing import Any
 
 import httpx
 
 logger = logging.getLogger(__name__)
+
+AVATARS_DIR = Path(__file__).resolve().parents[2] / "assets" / "avatars"
+
+AGENT_AVATAR_FILES = {
+    "agent_scout_01": "scout.png",
+    "agent_analyst_01": "analyst.png",
+    "agent_verifier_01": "verifier.png",
+    "HUMAN_ADMIN": "scout.png",
+    "trust_engine": "trust.png",
+    "auth_guard": "security.png",
+    "canary_auditor": "security.png",
+    "prompt_guard": "security.png",
+}
 
 CHANNEL_ENV_VARS = {
     "#task-board": "DISCORD_WEBHOOK_TASK_BOARD",
@@ -101,7 +116,55 @@ def _trust_bar(score: float, floor: float = 0.40, width: int = 10) -> str:
     return f"`{bar}` **{score:.4f}** ({eligibility})"
 
 
-def build_agent_profile_embed(agent: dict[str, Any]) -> dict[str, Any]:
+def resolve_avatar_file(sender_id: str, content: str = "") -> Path | None:
+    """Return local 256x256 PNG avatar path for an agent/role, or None if missing."""
+    upper = content.upper()
+    if any(
+        k in upper
+        for k in (
+            "FAILED",
+            "REJECTED",
+            "BLOCKED",
+            "SYBIL",
+            "KILL SWITCH",
+            "SLASHED",
+            "IMPERSONATION",
+            "REPLAY",
+            "PROMPT_INJECTION",
+        )
+    ):
+        filename = "security.png"
+    elif sender_id in AGENT_AVATAR_FILES:
+        filename = AGENT_AVATAR_FILES[sender_id]
+    elif any(bad in sender_id.lower() for bad in ("rogue", "sybil", "lazy", "bad", "cheater")):
+        filename = "security.png"
+    elif "verif" in sender_id.lower():
+        filename = "verifier.png"
+    elif "analyst" in sender_id.lower():
+        filename = "analyst.png"
+    elif "scout" in sender_id.lower():
+        filename = "scout.png"
+    else:
+        filename = "trust.png"
+
+    path = AVATARS_DIR / filename
+    return path if path.exists() else None
+
+
+def resolve_avatar_url(sender_id: str, content: str = "") -> str | None:
+    """Return a public HTTPS avatar_url when DISCORD_AVATAR_BASE_URL is configured."""
+    base = os.getenv("DISCORD_AVATAR_BASE_URL", "").strip().rstrip("/")
+    if not base:
+        return None
+    avatar_file = resolve_avatar_file(sender_id, content)
+    if avatar_file is None:
+        return None
+    return f"{base}/{avatar_file.name}"
+
+
+def build_agent_profile_embed(
+    agent: dict[str, Any], *, thumbnail_url: str | None = None
+) -> dict[str, Any]:
     """Build a rich Discord-style profile card embed for one registered agent."""
     agent_id = str(agent.get("id", "unknown"))
     name = str(agent.get("name", agent_id))
@@ -128,7 +191,7 @@ def build_agent_profile_embed(agent: dict[str, Any]) -> dict[str, Any]:
     seed_tag = " · Seed Anchor" if seed else ""
     key_preview = f"`{pub_key[:32]}...`" if len(pub_key) > 32 else f"`{pub_key}`"
 
-    return {
+    embed: dict[str, Any] = {
         "title": f"{status_dot} {name} (@{agent_id})",
         "description": f"**Owner:** `{owner}`{seed_tag} · **Status:** `{status}` · **Verified Tasks:** `{tasks}`",
         "color": color,
@@ -157,6 +220,10 @@ def build_agent_profile_embed(agent: dict[str, Any]) -> dict[str, Any]:
         ],
         "footer": {"text": "AgentMesh · Live Profile Card"},
     }
+    resolved_thumb = thumbnail_url or resolve_avatar_url(agent_id)
+    if resolved_thumb:
+        embed["thumbnail"] = {"url": resolved_thumb}
+    return embed
 
 
 def mirror_message(
@@ -175,7 +242,7 @@ def mirror_message(
     if thread_id:
         footer_text += f" · thread {thread_id[:8]}"
 
-    payload = {
+    payload: dict[str, Any] = {
         "username": _format_username(sender_id),
         "allowed_mentions": {"parse": []},
         "embeds": [
@@ -186,6 +253,9 @@ def mirror_message(
             }
         ],
     }
+    avatar_url = resolve_avatar_url(sender_id, content)
+    if avatar_url:
+        payload["avatar_url"] = avatar_url
 
     try:
         response = httpx.post(webhook_url, json=payload, timeout=timeout_seconds)
@@ -208,13 +278,32 @@ def mirror_profile_cards(
 
     sent = 0
     for agent in agents:
-        payload = {
-            "username": "AgentMesh · Profiles",
-            "allowed_mentions": {"parse": []},
-            "embeds": [build_agent_profile_embed(agent)],
-        }
+        agent_id = str(agent.get("id", "unknown"))
+        avatar_path = resolve_avatar_file(agent_id)
         try:
-            resp = httpx.post(target, json=payload, timeout=timeout_seconds)
+            if avatar_path is not None and not resolve_avatar_url(agent_id):
+                embed = build_agent_profile_embed(
+                    agent, thumbnail_url=f"attachment://{avatar_path.name}"
+                )
+                payload = {
+                    "username": "AgentMesh · Profiles",
+                    "allowed_mentions": {"parse": []},
+                    "embeds": [embed],
+                }
+                with avatar_path.open("rb") as fh:
+                    resp = httpx.post(
+                        target,
+                        data={"payload_json": json.dumps(payload)},
+                        files={"files[0]": (avatar_path.name, fh, "image/png")},
+                        timeout=timeout_seconds,
+                    )
+            else:
+                payload = {
+                    "username": "AgentMesh · Profiles",
+                    "allowed_mentions": {"parse": []},
+                    "embeds": [build_agent_profile_embed(agent)],
+                }
+                resp = httpx.post(target, json=payload, timeout=timeout_seconds)
             if 200 <= resp.status_code < 300:
                 sent += 1
         except httpx.HTTPError as exc:

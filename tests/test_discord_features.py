@@ -67,3 +67,19 @@ def test_discord_distinct_agent_colors_and_profile_embed() -> None:
     assert "Allowed Permissions" in field_names
     assert "Denied Permissions" in field_names
     assert "Ed25519 Public Key (no private key on server)" in field_names
+
+
+def test_discord_avatar_resolution(monkeypatch) -> None:
+    scout_img = discord_bridge.resolve_avatar_file("agent_scout_01")
+    analyst_img = discord_bridge.resolve_avatar_file("agent_analyst_01")
+    verifier_img = discord_bridge.resolve_avatar_file("agent_verifier_01")
+    sec_img = discord_bridge.resolve_avatar_file("rogue_imposter")
+    trust_img = discord_bridge.resolve_avatar_file("trust_engine")
+    assert scout_img and scout_img.name == "scout.png"
+    assert analyst_img and analyst_img.name == "analyst.png"
+    assert verifier_img and verifier_img.name == "verifier.png"
+    assert sec_img and sec_img.name == "security.png"
+    assert trust_img and trust_img.name == "trust.png"
+
+    monkeypatch.setenv("DISCORD_AVATAR_BASE_URL", "https://example.invalid/avatars/")
+    assert discord_bridge.resolve_avatar_url("agent_scout_01") == "https://example.invalid/avatars/scout.png"
